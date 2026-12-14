@@ -4,6 +4,7 @@
 import pathlib
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -14,6 +15,46 @@ LEXER = ROOT / "test_lexer.l"
 
 
 class ScriptRegressionTests(unittest.TestCase):
+    def test_bison_diagnostics_are_compiler_specific(self):
+        with tempfile.TemporaryDirectory() as directory:
+            parser = pathlib.Path(directory) / "parser.c"
+            parser.write_text(
+                "void yydestruct (const char *yymsg, int yykind)\n"
+                "{\n"
+                "  switch (yykind) { default: break; }\n"
+                "  YY_IGNORE_MAYBE_UNINITIALIZED_END\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            result = self.run_command(
+                [
+                    sys.executable,
+                    str(ROOT / "scripts" / "postprocess-bison.py"),
+                    str(parser),
+                ]
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            for compiler_macro in (None, "__GNUC__", "__clang__"):
+                command = [
+                    os.environ.get("CC", "cc"),
+                    "-E",
+                    "-P",
+                    "-undef",
+                    str(parser),
+                ]
+                if compiler_macro:
+                    command.append("-D" + compiler_macro)
+                result = self.run_command(command)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(
+                    "#pragma GCC diagnostic push" in result.stdout,
+                    compiler_macro is not None,
+                )
+                self.assertEqual(
+                    "#pragma GCC diagnostic pop" in result.stdout,
+                    compiler_macro is not None,
+                )
+
     def run_command(self, command, **kwargs):
         cwd = kwargs.pop("cwd", ROOT)
         kwargs.setdefault("text", True)

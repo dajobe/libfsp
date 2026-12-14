@@ -133,9 +133,11 @@ def fix(file):
             # Add pragma to disable -Wswitch-enum warning around switch in yydestruct function
             if in_yydestruct_function and "switch (yykind)" in line:
                 in_yydestruct_switch = True
+                outfile.write("#if defined(__GNUC__) || defined(__clang__)\n")
                 outfile.write("#pragma GCC diagnostic push\n")
                 outfile.write('#pragma GCC diagnostic ignored "-Wswitch-enum"\n')
-                line_offset += 2  # added 2 lines
+                outfile.write("#endif\n")
+                line_offset += 4  # added 4 lines
                 outfile.write(line)
                 continue
 
@@ -143,8 +145,10 @@ def fix(file):
             if in_yydestruct_switch and "YY_IGNORE_MAYBE_UNINITIALIZED_END" in line:
                 in_yydestruct_switch = False
                 outfile.write(line)
+                outfile.write("#if defined(__GNUC__) || defined(__clang__)\n")
                 outfile.write("#pragma GCC diagnostic pop\n")
-                line_offset += 1  # added 1 line
+                outfile.write("#endif\n")
+                line_offset += 3  # added 3 lines
                 continue
 
             outfile.write(line)
